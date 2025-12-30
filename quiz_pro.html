@@ -1,0 +1,266 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Quiz App – JOHN</title>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+
+<style>
+body{
+    margin:0;
+    font-family:Arial, sans-serif;
+    background:#f4f6fb;
+}
+
+.container{
+    max-width:800px;
+    margin:30px auto;
+    background:#fff;
+    padding:25px;
+    border-radius:8px;
+    box-shadow:0 3px 10px rgba(0,0,0,0.1);
+}
+
+.hidden{ display:none; }
+
+h2,h3{ margin-top:0; }
+
+label{
+    font-weight:bold;
+    display:block;
+    margin-top:10px;
+}
+
+input, textarea{
+    width:100%;
+    padding:8px;
+    margin-top:5px;
+}
+
+button{
+    padding:12px;
+    margin-top:15px;
+    border:none;
+    background:#3498db;
+    color:#fff;
+    font-size:16px;
+    border-radius:6px;
+    cursor:pointer;
+}
+
+.timer{
+    font-weight:bold;
+    margin-bottom:10px;
+}
+
+.option{
+    border:1px solid #ccc;
+    padding:10px;
+    margin:8px 0;
+    border-radius:6px;
+    cursor:pointer;
+}
+
+.option.correct{ background:#c8f7c5; }
+.option.wrong{ background:#f7c5c5; }
+.option.disabled{ pointer-events:none; }
+
+.review-correct{ background:#c8f7c5; padding:6px; margin:4px 0; }
+.review-wrong{ background:#f7c5c5; padding:6px; margin:4px 0; }
+
+.warning{
+    color:#c0392b;
+    font-weight:bold;
+}
+</style>
+</head>
+
+<body>
+
+<!-- HOME -->
+<div class="container" id="home">
+<h2>Quiz App – JOHN</h2>
+
+<label>Total Quiz Time (minutes)</label>
+<input type="number" id="totalTime" value="5" min="1">
+
+<label>Per Question Time (seconds)</label>
+<input type="number" id="qTime" value="30" min="5">
+
+<label>Paste Questions</label>
+<pre>
+Q: Question
+A) Option
+B) Option
+C) Option
+D) Option
+ANS: B
+</pre>
+
+<textarea id="input" rows="8"></textarea>
+
+<button onclick="startQuiz()">Start Quiz</button>
+</div>
+
+<!-- QUIZ -->
+<div class="container hidden" id="quiz">
+<div class="timer" id="mainTimer"></div>
+<div class="timer" id="qTimer"></div>
+
+<h3 id="question"></h3>
+<div id="options"></div>
+
+<button onclick="nextQ()">Next</button>
+</div>
+
+<!-- RESULT -->
+<div class="container hidden" id="result"></div>
+
+<script>
+let questions=[], index=0, score=0;
+let answers=[];
+let totalSec, qSec;
+let mainInt, qInt;
+let locked=false;
+
+/* PARSE QUESTIONS */
+function parse(text){
+ return text.trim().split("\n\n").map(block=>{
+  let l=block.split("\n");
+  return{
+   q:l[0].replace("Q:","").trim(),
+   o:l.slice(1,5).map(x=>x.slice(3)),
+   a:["A","B","C","D"].indexOf(l[5].replace("ANS:","").trim())
+  };
+ });
+}
+
+/* START QUIZ */
+function startQuiz(){
+ questions=parse(input.value);
+ totalSec=document.getElementById("totalTime").value*60;
+ qSec=document.getElementById("qTime").value;
+
+ home.classList.add("hidden");
+ quiz.classList.remove("hidden");
+
+ startMainTimer();
+ loadQuestion();
+}
+
+/* MAIN TIMER */
+function startMainTimer(){
+ mainInt=setInterval(()=>{
+  let m=Math.floor(totalSec/60);
+  let s=totalSec%60;
+  mainTimer.innerText=`Total Time: ${m}:${s<10?"0":""}${s}`;
+  totalSec--;
+  if(totalSec<0){
+   clearInterval(mainInt);
+   showResult();
+  }
+ },1000);
+}
+
+/* LOAD QUESTION */
+function loadQuestion(){
+ locked=false;
+ let q=questions[index];
+ question.innerText=q.q;
+ options.innerHTML="";
+
+ q.o.forEach((opt,i)=>{
+  let div=document.createElement("div");
+  div.className="option";
+  div.innerText=opt;
+  div.onclick=()=>selectOption(div,i);
+  options.appendChild(div);
+ });
+
+ startQTimer();
+}
+
+/* QUESTION TIMER */
+function startQTimer(){
+ let t=qSec;
+ qTimer.innerText=`Question Time: ${t}s`;
+ clearInterval(qInt);
+ qInt=setInterval(()=>{
+  t--;
+  qTimer.innerText=`Question Time: ${t}s`;
+  if(t<0){
+   clearInterval(qInt);
+   nextQ();
+  }
+ },1000);
+}
+
+/* SELECT OPTION */
+function selectOption(div,i){
+ if(locked) return;
+ locked=true;
+ clearInterval(qInt);
+
+ answers.push(i);
+ let q=questions[index];
+ let opts=document.querySelectorAll(".option");
+ opts.forEach(o=>o.classList.add("disabled"));
+
+ if(i===q.a){
+  div.classList.add("correct");
+  score++;
+ }else{
+  div.classList.add("wrong");
+  opts[q.a].classList.add("correct");
+ }
+}
+
+/* NEXT QUESTION */
+function nextQ(){
+ index++;
+ if(index<questions.length){
+  loadQuestion();
+ }else{
+  showResult();
+ }
+}
+
+/* SHOW RESULT */
+function showResult(){
+ clearInterval(mainInt);
+ quiz.classList.add("hidden");
+ result.classList.remove("hidden");
+
+ let html=`<h2>JOHN – Result</h2>
+ <p><b>Score:</b> ${score}/${questions.length}</p>
+ <button onclick="downloadPDF()">Download Result PDF</button>
+ <hr>`;
+
+ questions.forEach((q,i)=>{
+  html+=`<b>${i+1}. ${q.q}</b>`;
+  q.o.forEach((opt,j)=>{
+   if(j===q.a)
+    html+=`<div class="review-correct">✔ ${opt}</div>`;
+   if(j===answers[i] && answers[i]!==q.a)
+    html+=`<div class="review-wrong">✖ ${opt}</div>`;
+  });
+  if(answers[i]!==q.a)
+   html+=`<div class="warning">⚠️ Concentrate on this topic</div>`;
+  html+="<hr>";
+ });
+
+ result.innerHTML=html;
+}
+
+/* DOWNLOAD PDF */
+function downloadPDF(){
+ const { jsPDF } = window.jspdf;
+ let pdf=new jsPDF();
+ pdf.text(result.innerText,10,10);
+ pdf.save("JOHN_Quiz_Result.pdf");
+}
+</script>
+
+</body>
+</html>
